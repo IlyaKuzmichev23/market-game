@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowLeftRight, BarChart3, Bell, Box, ChevronRight, CircleDollarSign, History, LayoutDashboard, LockKeyhole, Megaphone, PackagePlus, Search, Settings2, Store as StoreIcon, TrendingUp, UserRoundMinus, UserRoundPlus, Users, WalletCards, Warehouse, X, Zap } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { getExpansionReadiness, getPriceDemandMultiplier, useGameStore } from './store'
+import { getDailyRent, getExpansionReadiness, getPriceDemandMultiplier, useGameStore } from './store'
 import type { Operation } from './store'
 import './App.css'
 
@@ -40,16 +40,19 @@ function App() {
   }
 
   const periodOperations = state.operations.filter((operation) => operation.storeId === store.id)
+  const todayOperations = periodOperations.filter((operation) => operation.day === state.day)
+  const customersToday = todayOperations.filter((operation) => operation.type === 'sale').length
   const revenue = periodOperations.reduce((sum, operation) => sum + operation.revenue, 0)
   const costOfGoodsSold = periodOperations.reduce((sum, operation) => sum + getSaleCost(operation), 0)
   const operatingCosts = periodOperations.reduce((sum, operation) =>
-    sum + (['expansion', 'wage', 'advertising', 'upgrade', 'outlet'].includes(operation.type) ? operation.cost : 0), 0)
+    sum + (['expansion', 'wage', 'rent', 'advertising', 'upgrade', 'outlet'].includes(operation.type) ? operation.cost : 0), 0)
   const profit = revenue - costOfGoodsSold - operatingCosts
   const stockValue = Object.values(store.inventoryCosts).reduce((sum, value) => sum + value, 0)
   const expansionReadiness = getExpansionReadiness(store, state.operations, state.day)
   const stageIndex = store.stage === 'kiosk' ? 0 : store.stage === 'store' ? 1 : 2
   const nextUpgradeCost = expansionReadiness.cost
   const dailyWages = store.staff.cashier * 120 + store.staff.manager * 400
+  const dailyRent = getDailyRent(store)
   const internalUpgradeCost = [2500, 8000, 20000][stageIndex] * (store.stageUpgrades[store.stage] + 1)
   const internalUpgradeLevel = store.stageUpgrades[store.stage]
   const targetStore = state.stores.find((item) => item.id === logisticsTargetId && item.id !== store.id) ??
@@ -58,7 +61,7 @@ function App() {
     const outletOperations = state.operations.filter((operation) => operation.storeId === outlet.id)
     const outletRevenue = outletOperations.reduce((sum, operation) => sum + operation.revenue, 0)
     const outletCosts = outletOperations.reduce((sum, operation) =>
-      sum + (['expansion', 'wage', 'advertising', 'upgrade', 'outlet'].includes(operation.type) ? operation.cost : 0), 0)
+      sum + (['expansion', 'wage', 'rent', 'advertising', 'upgrade', 'outlet'].includes(operation.type) ? operation.cost : 0), 0)
     const outletCostOfGoods = outletOperations.reduce((sum, operation) => sum + getSaleCost(operation, outlet), 0)
     return {
       store: outlet,
@@ -91,7 +94,7 @@ function App() {
   })
 
   const stages = [
-    { name: 'Ларёк', description: '4 товара · 1 точка · ручные продажи' },
+    { name: 'Ларёк', description: '4 товара · 1 точка · поток покупателей' },
     { name: 'Магазин', description: '8 товаров · сотрудники · реклама' },
     { name: 'Сеть', description: 'Филиалы · склад · оптовые партии' },
   ]
@@ -147,7 +150,7 @@ function App() {
             <section className="metrics">
               <article><div className="metric-icon green"><CircleDollarSign size={20} /></div><span>Выручка за всё время</span><strong>{revenue.toLocaleString('ru-RU')} ₽</strong><small>Продажи в этом магазине</small></article>
               <article><div className="metric-icon orange"><Box size={20} /></div><span>Стоимость остатков</span><strong>{stockValue.toLocaleString('ru-RU')} ₽</strong><small>{store.products.reduce((sum, product) => sum + product.stock, 0)} / {store.stockCapacity} мест</small></article>
-              <article><div className="metric-icon blue"><TrendingUp size={20} /></div><span>Прибыль</span><strong>{profit.toLocaleString('ru-RU')} ₽</strong><small>Продажи − себестоимость − зарплаты и реклама</small></article>
+              <article><div className="metric-icon blue"><TrendingUp size={20} /></div><span>Прибыль</span><strong>{profit.toLocaleString('ru-RU')} ₽</strong><small>Продажи − себестоимость − зарплаты, аренда и реклама</small></article>
               <article><div className="metric-icon purple"><Users size={20} /></div><span>Забрал себе</span><strong>{store.withdrawn.toLocaleString('ru-RU')} ₽</strong><small>Не входит в кассу магазина</small></article>
             </section>
             <div className="dashboard-grid">
@@ -158,17 +161,17 @@ function App() {
                   <div className="shop-building"><div className="roof" /><div className="window left"><span>🥛</span><span>🍞</span></div><div className="door"><i /><b /></div><div className="window right"><span>☕</span><span>🍎</span></div></div>
                   <div className="people"><i className="person one" /><i className="person two" /><i className="person three" /></div>
                 </div>
-                <div className="store-actions"><button className="primary" onClick={() => notify(state.sellRandom())}><Users size={17} /> Продать покупателю</button><button onClick={() => notify(state.generateDay(1))}><Zap size={17} /> Следующий день</button></div>
+                <div className="store-actions"><div className="customer-count" title="Поток покупателей зависит от разнообразия товаров и объёма остатков."><Users size={17} /><span>Покупатели сегодня</span><strong>{customersToday}</strong></div><button className="primary" onClick={() => notify(state.generateDay(1))}><Zap size={17} /> Следующий день</button></div>
               </section>
               <section className="panel chart-panel">
                 <div className="panel-heading"><div><span>ДИНАМИКА</span><h2>Выручка по дням</h2></div><BarChart3 size={19} /></div>
                 <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData}><defs><linearGradient id="colorRevenue" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#df5e39" stopOpacity={0.28}/><stop offset="95%" stopColor="#df5e39" stopOpacity={0}/></linearGradient></defs><CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#ece8e1" /><XAxis dataKey="day" tickFormatter={(value) => `Д${value}`} axisLine={false} tickLine={false} tick={{ fill: '#9a948b', fontSize: 11 }} /><YAxis axisLine={false} tickLine={false} tick={{ fill: '#9a948b', fontSize: 11 }} width={38} /><Tooltip formatter={(value) => [`${Number(value).toLocaleString('ru-RU')} ₽`, 'Выручка']} /><Area type="monotone" dataKey="revenue" stroke="#df5e39" strokeWidth={2.5} fill="url(#colorRevenue)" /></AreaChart></ResponsiveContainer></div>
-                <div className="chart-footer"><span>Доход сегодня</span><strong>{periodOperations.filter((operation) => operation.day === state.day).reduce((sum, item) => sum + item.revenue, 0).toLocaleString('ru-RU')} ₽</strong></div>
+                <div className="chart-footer"><span>Доход сегодня</span><strong>{todayOperations.reduce((sum, item) => sum + item.revenue, 0).toLocaleString('ru-RU')} ₽</strong></div>
               </section>
             </div>
             <div className="bottom-grid">
               <section className="panel"><div className="panel-heading"><div><span>БЫСТРЫЕ ДЕЙСТВИЯ</span><h2>Управление кассой</h2></div></div><div className="withdraw-box"><div><span>Доступно владельцу</span><strong>{store.cash.toLocaleString('ru-RU')} ₽</strong></div><input type="number" min="1" placeholder="Сумма" value={withdrawAmount} onChange={(event) => setWithdrawAmount(event.target.value)} /><button onClick={() => { notify(state.withdraw(Number(withdrawAmount))); setWithdrawAmount('') }}>Забрать себе</button></div></section>
-              <section className="panel automation-mini"><div className="panel-heading"><div><span>РАСХОДЫ ТОЧКИ</span><h2>Команда и реклама</h2></div><WalletCards size={18} /></div><p>{store.stage === 'kiosk' ? 'Пока нет регулярных расходов. На этапе магазина откроются наём и реклама.' : `Зарплаты: ${dailyWages.toLocaleString('ru-RU')} ₽/день${store.wageDebt ? ` · долг ${store.wageDebt.toLocaleString('ru-RU')} ₽` : ''}`}</p><button onClick={() => setTab('development')}>Управлять бизнесом <ChevronRight size={16} /></button></section>
+              <section className="panel automation-mini"><div className="panel-heading"><div><span>РАСХОДЫ ТОЧКИ</span><h2>Аренда и команда</h2></div><WalletCards size={18} /></div><p>Аренда: {dailyRent.toLocaleString('ru-RU')} ₽/день · зарплаты: {dailyWages.toLocaleString('ru-RU')} ₽/день{store.rentDebt ? ` · долг по аренде ${store.rentDebt.toLocaleString('ru-RU')} ₽` : ''}{store.wageDebt ? ` · долг по зарплате ${store.wageDebt.toLocaleString('ru-RU')} ₽` : ''}</p><button onClick={() => setTab('development')}>Управлять бизнесом <ChevronRight size={16} /></button></section>
             </div>
             {store.stage !== 'kiosk' && <section className="panel product-analytics">
               <div className="panel-heading"><div><span>РАСШИРЕННАЯ АНАЛИТИКА</span><h2>Вклад ассортимента в результат</h2></div><BarChart3 size={19} /></div>
@@ -211,7 +214,7 @@ function App() {
 
         {tab === 'operations' && (
           <div className="content">
-            <div className="section-toolbar operations-toolbar"><div className="search-box"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Поиск операций" /></div><div className="filter-tabs">{(['all', 'sale', 'purchase', 'wholesale', 'transfer', 'staffing', 'wage', 'advertising', 'advertisingBlocked', 'automationBlocked', 'funding', 'upgrade', 'outlet', 'withdraw', 'expansion'] as const).map((filter) => <button key={filter} className={operationFilter === filter ? 'active' : ''} onClick={() => setOperationFilter(filter)}>{filter === 'all' ? 'Все' : filter === 'sale' ? 'Продажи' : filter === 'purchase' ? 'Закупки' : filter === 'wholesale' ? 'Опт' : filter === 'transfer' ? 'Перемещения' : filter === 'staffing' ? 'Команда' : filter === 'wage' ? 'Зарплаты' : filter === 'advertising' ? 'Реклама' : filter === 'advertisingBlocked' ? 'Реклама не оплачена' : filter === 'automationBlocked' ? 'Сбои автозаказа' : filter === 'funding' ? 'Переводы' : filter === 'upgrade' ? 'Улучшения' : filter === 'outlet' ? 'Новые точки' : filter === 'withdraw' ? 'Изъятия' : 'Расширение'}</button>)}</div></div>
+            <div className="section-toolbar operations-toolbar"><div className="search-box"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Поиск операций" /></div><div className="filter-tabs">{(['all', 'sale', 'purchase', 'wholesale', 'transfer', 'staffing', 'wage', 'rent', 'advertising', 'advertisingBlocked', 'automationBlocked', 'funding', 'upgrade', 'outlet', 'withdraw', 'expansion'] as const).map((filter) => <button key={filter} className={operationFilter === filter ? 'active' : ''} onClick={() => setOperationFilter(filter)}>{filter === 'all' ? 'Все' : filter === 'sale' ? 'Продажи' : filter === 'purchase' ? 'Закупки' : filter === 'wholesale' ? 'Опт' : filter === 'transfer' ? 'Перемещения' : filter === 'staffing' ? 'Команда' : filter === 'wage' ? 'Зарплаты' : filter === 'rent' ? 'Аренда' : filter === 'advertising' ? 'Реклама' : filter === 'advertisingBlocked' ? 'Реклама не оплачена' : filter === 'automationBlocked' ? 'Сбои автозаказа' : filter === 'funding' ? 'Переводы' : filter === 'upgrade' ? 'Улучшения' : filter === 'outlet' ? 'Новые точки' : filter === 'withdraw' ? 'Изъятия' : 'Расширение'}</button>)}</div></div>
             <section className="panel table-panel"><table><thead><tr><th>Операция</th><th>День</th><th>Товары</th><th>Сумма</th><th>Касса после</th><th></th></tr></thead><tbody>
               {filteredOperations.map((operation) => {
                 const amount = operation.type === 'funding' ? operation.cashBefore - operation.cashAfter : operation.revenue || operation.cost
@@ -220,7 +223,7 @@ function App() {
                     ? '—'
                     : `${operation.type === 'sale' ? '+' : '−'}${amount.toLocaleString('ru-RU')} ₽`
                 const operationSubtext = operation.automation ? 'Автоматизация' : operation.relatedStoreName ?? operation.storeName
-                return <tr key={operation.id}><td><div className="operation-name"><span className={`operation-dot ${operation.type}`}>{operation.type === 'sale' ? '+' : operation.type === 'purchase' || operation.type === 'wholesale' ? '−' : operation.type === 'transfer' ? '↔' : operation.type === 'staffing' || operation.type === 'wage' ? '♙' : operation.type === 'advertising' ? '↗' : operation.type === 'withdraw' ? '↗' : '🏪'}</span><div><strong>{operation.description}</strong><small>{operationSubtext}</small></div></div></td><td>День {operation.day}</td><td>{operation.items.length ? operation.items.map((item) => `${item.name} × ${item.quantity}`).join(', ') : '—'}</td><td><div><strong className={operation.type === 'sale' ? (operation.revenue - getSaleCost(operation) >= 0 ? 'positive' : 'loss-hint') : operation.revenue ? 'positive' : operation.cost || operation.type === 'funding' ? 'negative' : ''}>{amountText}</strong>{operation.type === 'sale' && <small className={(operation.revenue - getSaleCost(operation)) >= 0 ? 'positive' : 'loss-hint'}>Результат: {(operation.revenue - getSaleCost(operation)).toLocaleString('ru-RU')} ₽</small>}</div></td><td>{operation.cashAfter.toLocaleString('ru-RU')} ₽</td><td><button className="row-button" onClick={() => setSelectedOperation(operation)}><ChevronRight size={17} /></button></td></tr>
+                return <tr key={operation.id}><td><div className="operation-name"><span className={`operation-dot ${operation.type}`}>{operation.type === 'sale' ? '+' : operation.type === 'purchase' || operation.type === 'wholesale' ? '−' : operation.type === 'transfer' ? '↔' : operation.type === 'staffing' || operation.type === 'wage' ? '♙' : operation.type === 'advertising' ? '↗' : operation.type === 'withdraw' ? '↗' : '🏪'}</span><div><strong>{operation.description}</strong><small>{operationSubtext}</small></div></div></td><td>День {operation.day}{operation.time ? ` · ${operation.time}` : ''}</td><td>{operation.items.length ? operation.items.map((item) => `${item.name} × ${item.quantity}`).join(', ') : '—'}</td><td><div><strong className={operation.type === 'sale' ? (operation.revenue - getSaleCost(operation) >= 0 ? 'positive' : 'loss-hint') : operation.revenue ? 'positive' : operation.cost || operation.type === 'funding' ? 'negative' : ''}>{amountText}</strong>{operation.type === 'sale' && <small className={(operation.revenue - getSaleCost(operation)) >= 0 ? 'positive' : 'loss-hint'}>Результат: {(operation.revenue - getSaleCost(operation)).toLocaleString('ru-RU')} ₽</small>}</div></td><td>{operation.cashAfter.toLocaleString('ru-RU')} ₽</td><td><button className="row-button" onClick={() => setSelectedOperation(operation)}><ChevronRight size={17} /></button></td></tr>
               })}
             </tbody></table>{!filteredOperations.length && <div className="empty-state">Операций пока нет</div>}</section>
           </div>
@@ -263,6 +266,8 @@ function App() {
                   {store.stage === 'network' && <div className="staff-row"><div><strong>Управляющие</strong><span>{store.staff.manager} · 400 ₽ за игровой день каждый</span></div><div className="staff-actions"><button aria-label="Уволить управляющего" disabled={!store.staff.manager} onClick={() => notify(state.fireEmployee('manager'))}><UserRoundMinus size={16} /></button><button aria-label="Нанять управляющего" disabled={store.staff.manager >= 5} onClick={() => notify(state.hireEmployee('manager'))}><UserRoundPlus size={16} /></button></div></div>}
                   <div className="payroll-summary"><span>Зарплата в день</span><strong>{dailyWages.toLocaleString('ru-RU')} ₽</strong>{store.wageDebt > 0 && <em>Долг по зарплате: {store.wageDebt.toLocaleString('ru-RU')} ₽</em>}</div>
                 </>}
+                <div className="payroll-summary"><span>Аренда в день</span><strong>{dailyRent.toLocaleString('ru-RU')} ₽</strong>{store.rentDebt > 0 && <em>Долг по аренде: {store.rentDebt.toLocaleString('ru-RU')} ₽</em>}</div>
+                <small className="cost-note">В конце дня списывается аренда: 150 ₽ за ларёк, 400 ₽ за магазин и 700 ₽ за каждую точку сети. Неоплаченная сумма становится долгом.</small>
               </section>
 
               <section className="panel automation-panel">
@@ -334,7 +339,7 @@ function App() {
             {selectedOperation.type === 'sale' && <div className="sale-breakdown"><div><span>Выручка</span><strong>+{selectedOperation.revenue.toLocaleString('ru-RU')} ₽</strong></div><div><span>Себестоимость проданного</span><strong>−{selectedSaleCost.toLocaleString('ru-RU')} ₽</strong></div><div className={(selectedOperation.revenue - selectedSaleCost) >= 0 ? 'positive' : 'loss-hint'}><span>Результат продажи</span><strong>{(selectedOperation.revenue - selectedSaleCost).toLocaleString('ru-RU')} ₽</strong></div></div>}
             {selectedOperation.type === 'funding' && selectedOperation.relatedCashBefore !== undefined && <div className="sale-breakdown"><div><span>Перевод в {selectedOperation.relatedStoreName}</span><strong>{(selectedOperation.cashBefore - selectedOperation.cashAfter).toLocaleString('ru-RU')} ₽</strong></div><div><span>Касса точки-получателя</span><strong>{selectedOperation.relatedCashBefore.toLocaleString('ru-RU')} → {selectedOperation.relatedCashAfter?.toLocaleString('ru-RU')} ₽</strong></div></div>}
             {selectedOperation.type === 'staffing' && selectedOperation.staffBefore && selectedOperation.staffAfter && <div className="sale-breakdown"><div><span>Кассиры</span><strong>{selectedOperation.staffBefore.cashier} → {selectedOperation.staffAfter.cashier}</strong></div><div><span>Управляющие</span><strong>{selectedOperation.staffBefore.manager} → {selectedOperation.staffAfter.manager}</strong></div></div>}
-            {selectedOperation.cost > 0 && selectedOperation.type !== 'sale' && <div className="event-cost"><span>{selectedOperation.type === 'wage' ? 'Начисленная зарплата' : selectedOperation.type === 'advertising' ? 'Расходы на рекламу' : selectedOperation.type === 'wholesale' ? 'Оптовая закупка (со скидкой 20%)' : selectedOperation.type === 'purchase' ? 'Расходы на закупку' : 'Стоимость улучшения / расширения'}</span><strong>−{selectedOperation.cost.toLocaleString('ru-RU')} ₽</strong></div>}
+            {selectedOperation.cost > 0 && selectedOperation.type !== 'sale' && <div className="event-cost"><span>{selectedOperation.type === 'wage' ? 'Начисленная зарплата' : selectedOperation.type === 'rent' ? 'Аренда за игровой день' : selectedOperation.type === 'advertising' ? 'Расходы на рекламу' : selectedOperation.type === 'wholesale' ? 'Оптовая закупка (со скидкой 20%)' : selectedOperation.type === 'purchase' ? 'Расходы на закупку' : 'Стоимость улучшения / расширения'}</span><strong>−{selectedOperation.cost.toLocaleString('ru-RU')} ₽</strong></div>}
             <div className="stock-changes">
               <h3>{selectedOperation.type === 'wholesale' ? 'Остатки центрального склада' : `Остатки: ${selectedOperation.storeName}`}</h3>
               {Object.entries(selectedOperation.stockAfter).map(([id, amount]) => {
