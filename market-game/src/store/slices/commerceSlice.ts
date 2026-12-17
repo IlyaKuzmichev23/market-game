@@ -1,6 +1,6 @@
 import type { StateCreator } from 'zustand'
 import type { CommerceSlice, GameState, Operation } from '../types'
-import { totalStock } from '../helpers'
+import { getMaxSellPrice, totalStock } from '../helpers'
 
 export const createCommerceSlice: StateCreator<GameState, [], [], CommerceSlice> = (set, get) => ({
       purchase: (productId, quantity) => {
@@ -52,7 +52,10 @@ export const createCommerceSlice: StateCreator<GameState, [], [], CommerceSlice>
         if (!Number.isFinite(price) || price <= 0) return 'Цена должна быть больше нуля.'
         const state = get()
         const store = state.stores.find((item) => item.id === state.activeStoreId)!
-        if (!store.products.some((product) => product.id === productId)) return 'Товар не найден.'
+        const product = store.products.find((item) => item.id === productId)
+        if (!product) return 'Товар не найден.'
+        const maxPrice = getMaxSellPrice(product)
+        if (price > maxPrice) return `Максимальная цена — ${maxPrice.toLocaleString('ru-RU')} ₽ (×2 от закупочной).`
         set({
           stores: state.stores.map((item) => item.id === store.id
             ? { ...item, products: item.products.map((product) => product.id === productId ? { ...product, sellPrice: price } : product) }

@@ -11,15 +11,14 @@ export const createSimulationSlice: StateCreator<GameState, [], [], SimulationSl
         let activeStoreCustomers = 0
         for (let dayIndex = 0; dayIndex < days; dayIndex += 1) {
           nextDay += 1
-          let sharedAdsPaidToday = false
+          let supermarketAdsPaidToday = false
           for (const store of [...currentState.stores]) {
             let cash = store.cash
             let products = store.products.map((product) => ({ ...product }))
             let inventoryCosts = { ...store.inventoryCosts }
-            const isHeadquarters = store.id === currentState.stores[0]?.id
-            const sharedCampaignDue = isHeadquarters && store.stage === 'network' && currentState.sharedAdsEnabled
+            const supermarketCampaignDue = store.stage === 'network' && currentState.supermarketAdsEnabled
             const localCampaignDue = store.stage === 'store' && store.localAdsEnabled
-            const dailyAdCost = sharedCampaignDue ? 1500 : localCampaignDue ? 250 : 0
+            const dailyAdCost = supermarketCampaignDue ? 1500 : localCampaignDue ? 250 : 0
             const campaignPaid = dailyAdCost > 0 && cash >= dailyAdCost
             if (dailyAdCost > 0) {
               const cashBefore = cash
@@ -32,7 +31,7 @@ export const createSimulationSlice: StateCreator<GameState, [], [], SimulationSl
                 day: nextDay,
                 createdAt: new Date().toISOString(),
                 description: campaignPaid
-                  ? sharedCampaignDue ? 'Общая реклама торговой сети' : 'Реклама магазина'
+                  ? supermarketCampaignDue ? 'Реклама супермаркета' : 'Реклама магазина'
                   : `Реклама не запущена: не хватает ${money(dailyAdCost - cash)}`,
                 items: [],
                 revenue: 0,
@@ -43,10 +42,24 @@ export const createSimulationSlice: StateCreator<GameState, [], [], SimulationSl
                 stockAfter: Object.fromEntries(products.map((item) => [item.id, item.stock])),
               })
             }
-            if (sharedCampaignDue) sharedAdsPaidToday = campaignPaid
+            if (supermarketCampaignDue) supermarketAdsPaidToday = campaignPaid
             const localCampaignPaid = localCampaignDue && campaignPaid
-            const campaignActive = localCampaignPaid || sharedAdsPaidToday
-            const potentialCustomers = Math.ceil(dailyCapacity(store) * (campaignActive ? 1.25 : 1))
+            const campaignActive = localCampaignPaid || supermarketAdsPaidToday
+            const dailyDemandVariation = 0.7 + Math.random() * 0.6
+            const stockedProducts = products.filter((product) => product.stock > 0)
+            const totalProductDemand = stockedProducts.reduce(
+              (sum, product) => sum + product.demand * (currentState.demandModifiers[product.id] ?? 1),
+              0,
+            )
+            const priceDemand = totalProductDemand > 0
+              ? stockedProducts.reduce((sum, product) => {
+                const demand = product.demand * (currentState.demandModifiers[product.id] ?? 1)
+                return sum + demand * getPriceDemandMultiplier(product)
+              }, 0) / totalProductDemand
+              : 0
+            const potentialCustomers = Math.max(0, Math.round(
+              dailyCapacity(store) * dailyDemandVariation * (campaignActive ? 1.25 : 1) * priceDemand,
+            ))
             const intervalsPerDay = 8
             for (let interval = 0; interval < intervalsPerDay; interval += 1) {
               const arrivals = Math.floor(((interval + 1) * potentialCustomers) / intervalsPerDay) -

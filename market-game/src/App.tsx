@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ArrowLeftRight, BarChart3, Bell, Box, ChevronRight, CircleDollarSign, History, LayoutDashboard, LockKeyhole, Megaphone, PackagePlus, Search, Settings2, Store as StoreIcon, TrendingUp, UserRoundMinus, UserRoundPlus, Users, WalletCards, Warehouse, X, Zap } from 'lucide-react'
+import { BarChart3, Bell, Box, ChevronRight, CircleDollarSign, History, LayoutDashboard, LockKeyhole, Megaphone, PackagePlus, Search, Settings2, Store as StoreIcon, TrendingUp, UserRoundMinus, UserRoundPlus, Users, WalletCards, Warehouse, X, Zap } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { getDailyRent, getExpansionReadiness, getPriceDemandMultiplier, useGameStore } from './store'
+import { getDailyRent, getExpansionReadiness, getMaxSellPrice, getPriceDemandMultiplier, useGameStore } from './store'
 import type { Operation } from './store'
 import './App.css'
 
@@ -13,12 +13,9 @@ function App() {
   const [operationFilter, setOperationFilter] = useState<'all' | Operation['type']>('all')
   const [selectedOperation, setSelectedOperation] = useState<Operation | null>(null)
   const [purchaseQuantities, setPurchaseQuantities] = useState<Record<string, number>>({})
+  const [wholesaleQuantities, setWholesaleQuantities] = useState<Record<string, number>>({})
   const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({})
   const [unlockedNotice, setUnlockedNotice] = useState('')
-  const [logisticsQuantities, setLogisticsQuantities] = useState<Record<string, number>>({})
-  const [logisticsTargetId, setLogisticsTargetId] = useState('')
-  const [logisticsProductId, setLogisticsProductId] = useState('')
-  const [fundingAmount, setFundingAmount] = useState('10000')
   const state = useGameStore()
   const [autoDraft, setAutoDraft] = useState(() => ({
     enabled: state.automationEnabled,
@@ -55,22 +52,6 @@ function App() {
   const dailyRent = getDailyRent(store)
   const internalUpgradeCost = [2500, 8000, 20000][stageIndex] * (store.stageUpgrades[store.stage] + 1)
   const internalUpgradeLevel = store.stageUpgrades[store.stage]
-  const targetStore = state.stores.find((item) => item.id === logisticsTargetId && item.id !== store.id) ??
-    state.stores.find((item) => item.id !== store.id)
-  const performance = state.stores.map((outlet) => {
-    const outletOperations = state.operations.filter((operation) => operation.storeId === outlet.id)
-    const outletRevenue = outletOperations.reduce((sum, operation) => sum + operation.revenue, 0)
-    const outletCosts = outletOperations.reduce((sum, operation) =>
-      sum + (['expansion', 'wage', 'rent', 'advertising', 'upgrade', 'outlet'].includes(operation.type) ? operation.cost : 0), 0)
-    const outletCostOfGoods = outletOperations.reduce((sum, operation) => sum + getSaleCost(operation, outlet), 0)
-    return {
-      store: outlet,
-      revenue: outletRevenue,
-      profit: outletRevenue - outletCostOfGoods - outletCosts,
-      wages: outletOperations.reduce((sum, operation) => sum + (operation.type === 'wage' ? operation.cost : 0), 0),
-      stockValue: Object.values(outlet.inventoryCosts).reduce((sum, value) => sum + value, 0),
-    }
-  })
   const productAnalytics = store.products.map((product) => {
     const sales = periodOperations.filter((operation) => operation.type === 'sale' && operation.items.some((item) => item.productId === product.id))
     const quantity = sales.reduce((sum, operation) => sum + operation.items.filter((item) => item.productId === product.id).reduce((itemSum, item) => itemSum + item.quantity, 0), 0)
@@ -96,7 +77,7 @@ function App() {
   const stages = [
     { name: 'Ларёк', description: '4 товара · 1 точка · поток покупателей' },
     { name: 'Магазин', description: '8 товаров · сотрудники · реклама' },
-    { name: 'Сеть', description: 'Филиалы · склад · оптовые партии' },
+    { name: 'Супермаркет', description: 'Управляющий · оптовые закупки · аналитика' },
   ]
   const filteredOperations = periodOperations.filter((operation) => {
     const matchesType = operationFilter === 'all' || operation.type === operationFilter
@@ -114,7 +95,7 @@ function App() {
     if (updatedStore && updatedStore.stage !== previousStage) {
       setUnlockedNotice(updatedStore.stage === 'store'
         ? 'Открыты расширенный ассортимент, увеличенный склад, сотрудники, автоматические заказы, реклама и аналитика.'
-        : 'Открыты филиалы, центральный склад, перемещения, управляющие, оптовые скидки и общая аналитика.')
+        : 'Открыты оптовые закупки со скидкой 20%, управляющие, реклама супермаркета и расширенная аналитика.')
       window.setTimeout(() => setUnlockedNotice(''), 6500)
     }
   }
@@ -134,9 +115,8 @@ function App() {
 
       <main>
         <header className="topbar">
-          <div><p>ДЕНЬ {state.day} · {store.name}</p><h1>{tab === 'dashboard' ? 'Обзор бизнеса' : tab === 'products' ? 'Товары и склад' : tab === 'operations' ? 'Журнал операций' : 'Развитие сети'}</h1></div>
+          <div><p>ДЕНЬ {state.day} · {store.name}</p><h1>{tab === 'dashboard' ? 'Обзор бизнеса' : tab === 'products' ? 'Товары и склад' : tab === 'operations' ? 'Журнал операций' : 'Развитие магазина'}</h1></div>
           <div className="top-actions">
-            {state.stores.length > 1 && <select className="store-selector" aria-label="Активная торговая точка" value={store.id} onChange={(event) => { state.selectStore(event.target.value); setPriceDrafts({}) }}>{state.stores.map((outlet) => <option key={outlet.id} value={outlet.id}>{outlet.name}</option>)}</select>}
             <button className="icon-button" aria-label="Уведомления"><Bell size={19} /><i /></button>
             <div className="cash-pill"><span>Касса точки</span><strong>{store.cash.toLocaleString('ru-RU')} ₽</strong></div>
           </div>
@@ -157,9 +137,11 @@ function App() {
               <section className="panel store-panel">
                 <div className="panel-heading"><div><span>ВАШ МАГАЗИН</span><h2>{store.name}</h2></div><span className="status"><i /> Работает</span></div>
                 <div className={`shop-visual ${store.stage}`}>
-                  <div className="awning">{store.stage === 'kiosk' ? 'ЛАРЁК' : store.stage === 'store' ? 'МАГАЗИН' : 'СЕТЬ'}</div>
-                  <div className="shop-building"><div className="roof" /><div className="window left"><span>🥛</span><span>🍞</span></div><div className="door"><i /><b /></div><div className="window right"><span>☕</span><span>🍎</span></div></div>
-                  <div className="people"><i className="person one" /><i className="person two" /><i className="person three" /></div>
+                  <img
+                    className="stage-image"
+                    src={`/images/${store.stage}.jpeg`}
+                    alt={`${store.stage === 'kiosk' ? 'Ларёк' : store.stage === 'store' ? 'Магазин' : 'Супермаркет'} — игровое поле`}
+                  />
                 </div>
                 <div className="store-actions"><div className="customer-count" title="Поток покупателей зависит от разнообразия товаров и объёма остатков."><Users size={17} /><span>Покупатели сегодня</span><strong>{customersToday}</strong></div><button className="primary" onClick={() => notify(state.generateDay(1))}><Zap size={17} /> Следующий день</button></div>
               </section>
@@ -185,13 +167,13 @@ function App() {
         {tab === 'products' && (
           <div className="content">
             <div className="section-toolbar"><div className="search-box"><Search size={17} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Поиск товара" /></div><button className="generate-button" onClick={() => notify(state.generateDay(3))}><Zap size={17} /> Сгенерировать 3 дня</button></div>
-            <section className="pricing-hint"><strong>Цена влияет на спрос</strong><span>Высокая цена снижает частоту покупок. Цена ниже закупочной увеличивает спрос, но каждая продажа приносит убыток.</span></section>
+            <section className="pricing-hint"><strong>Цена влияет на спрос</strong><span>Чем сильнее цена выше обычной для товара, тем меньше покупателей придёт. Цена ниже закупочной может привлечь больше спроса, но каждая такая продажа приносит убыток. Максимум — 2× закупочной цены.</span></section>
             <section className="panel table-panel"><table><thead><tr><th>Товар</th><th>Закупка</th><th>Цена продажи</th><th>Остаток</th><th>Спрос</th><th>Закупить</th></tr></thead><tbody>
               {store.products.filter((product) => product.name.toLowerCase().includes(search.toLowerCase())).map((product) => (
                 <tr key={product.id}>
                   <td><div className="product-name"><span>{product.emoji}</span><div><strong>{product.name}</strong><small>{product.category}</small></div></div></td>
                   <td>{product.buyPrice} ₽</td>
-                  <td><div className="price-control"><div className="price-input"><input aria-label={`Цена продажи: ${product.name}`} type="number" min="1" step="1" value={priceDrafts[product.id] ?? product.sellPrice} onChange={(event) => setPriceDrafts({ ...priceDrafts, [product.id]: event.target.value })} onBlur={() => {
+                  <td><div className="price-control"><div className="price-input"><input aria-label={`Цена продажи: ${product.name}`} type="number" min="1" max={getMaxSellPrice(product)} step="1" value={priceDrafts[product.id] ?? product.sellPrice} onChange={(event) => setPriceDrafts({ ...priceDrafts, [product.id]: event.target.value })} onBlur={() => {
                     const rawPrice = priceDrafts[product.id]
                     if (rawPrice === undefined) return
                     const price = Number(rawPrice)
@@ -202,7 +184,7 @@ function App() {
                     }
                     notify(state.setPrice(product.id, price))
                     setPriceDrafts((drafts) => { const next = { ...drafts }; delete next[product.id]; return next })
-                  }} /><span>₽</span></div><small className={product.sellPrice < product.buyPrice ? 'loss-hint' : 'margin-hint'}>{product.sellPrice < product.buyPrice ? `−${product.buyPrice - product.sellPrice} ₽/шт.` : `+${product.sellPrice - product.buyPrice} ₽/шт.`}</small></div></td>
+                  }} /><span>₽</span></div><small className={product.sellPrice < product.buyPrice ? 'loss-hint' : 'margin-hint'}>{product.sellPrice < product.buyPrice ? `−${product.buyPrice - product.sellPrice} ₽/шт.` : `+${product.sellPrice - product.buyPrice} ₽/шт.`} · максимум {getMaxSellPrice(product).toLocaleString('ru-RU')} ₽</small></div></td>
                   <td><span className={`stock ${product.stock < 8 ? 'low' : ''}`}>{product.stock} шт.</span></td>
                   <td><span className="demand">{Math.round(product.demand * (state.demandModifiers[product.id] ?? 1) * getPriceDemandMultiplier(product) * 100)}%</span></td>
                   <td><div className="purchase-control"><input type="number" min="1" value={purchaseQuantities[product.id] ?? 10} onChange={(event) => setPurchaseQuantities({ ...purchaseQuantities, [product.id]: Number(event.target.value) })} /><button onClick={() => notify(state.purchase(product.id, purchaseQuantities[product.id] ?? 10))}><PackagePlus size={16} /></button></div></td>
@@ -232,11 +214,11 @@ function App() {
         {tab === 'development' && (
           <div className="content">
             <section className="panel stages-panel">
-              <div className="panel-heading"><div><span>ЭТАПЫ РАЗВИТИЯ</span><h2>От ларька к торговой сети</h2></div></div>
+              <div className="panel-heading"><div><span>ЭТАПЫ РАЗВИТИЯ</span><h2>От ларька к супермаркету</h2></div></div>
               <div className="stages">{stages.map((stage, index) => <div key={stage.name} className={`stage ${index === stageIndex ? 'current' : ''} ${index < stageIndex ? 'done' : ''}`}><div className="stage-number">{index < stageIndex ? '✓' : index + 1}</div><strong>{stage.name}</strong><span>{index === stageIndex ? 'Текущий этап' : stage.description}</span>{index < stages.length - 1 && <ChevronRight className="stage-arrow" size={18} />}</div>)}</div>
               {expansionReadiness.nextStage ? <div className="upgrade-box progression-box">
                 <div className="upgrade-details">
-                  <strong>{expansionReadiness.nextStage === 'store' ? 'Переход: ларёк → магазин' : 'Переход: магазин → торговая сеть'}</strong>
+                  <strong>{expansionReadiness.nextStage === 'store' ? 'Переход: ларёк → магазин' : 'Переход: магазин → супермаркет'}</strong>
                   <span>Капитал точки: {store.cash.toLocaleString('ru-RU')} / {nextUpgradeCost.toLocaleString('ru-RU')} ₽</span>
                   <div className="upgrade-progress"><i style={{ width: `${Math.min(100, store.cash / nextUpgradeCost * 100)}%` }} /></div>
                   <small>{store.cash >= nextUpgradeCost ? 'Капитала достаточно' : `Накопите ещё ${(nextUpgradeCost - store.cash).toLocaleString('ru-RU')} ₽`}</small>
@@ -246,8 +228,8 @@ function App() {
                   <div><span>Прибыль за 3 дня: {Math.max(0, expansionReadiness.profitCompleted).toLocaleString('ru-RU')} / {expansionReadiness.profitRequired.toLocaleString('ru-RU')} ₽</span><i><b style={{ width: `${Math.min(100, Math.max(0, expansionReadiness.profitCompleted) / expansionReadiness.profitRequired * 100)}%` }} /></i></div>
                 </div>
                 <button disabled={!expansionReadiness.canExpand} onClick={upgradeBusiness}>Улучшить за {nextUpgradeCost.toLocaleString('ru-RU')} ₽</button>
-                <p className="upgrade-benefit">{expansionReadiness.nextStage === 'store' ? 'Откроются 4 товара, склад на 180 единиц, наём, зарплаты, автоматизация, реклама и аналитика.' : 'Откроются вторая точка, центральный склад, перемещения, управляющие, оптовая скидка 20% и сравнение точек.'}</p>
-              </div> : <div className="expanded-notice"><Zap size={18} /> Максимальный этап: несколько магазинов и единая логистика. Можно развивать сеть внутренними улучшениями.</div>}
+                <p className="upgrade-benefit">{expansionReadiness.nextStage === 'store' ? 'Откроются 4 товара, склад на 180 единиц, наём, зарплаты, автоматизация, реклама и аналитика.' : 'Откроются оптовые закупки со скидкой 20%, управляющий, реклама супермаркета и расширенная аналитика.'}</p>
+              </div> : <div className="expanded-notice"><Zap size={18} /> Максимальный этап: супермаркет. Можно развивать магазин внутренними улучшениями.</div>}
             </section>
 
             <div className="development-grid">
@@ -267,7 +249,7 @@ function App() {
                   <div className="payroll-summary"><span>Зарплата в день</span><strong>{dailyWages.toLocaleString('ru-RU')} ₽</strong>{store.wageDebt > 0 && <em>Долг по зарплате: {store.wageDebt.toLocaleString('ru-RU')} ₽</em>}</div>
                 </>}
                 <div className="payroll-summary"><span>Аренда в день</span><strong>{dailyRent.toLocaleString('ru-RU')} ₽</strong>{store.rentDebt > 0 && <em>Долг по аренде: {store.rentDebt.toLocaleString('ru-RU')} ₽</em>}</div>
-                <small className="cost-note">В конце дня списывается аренда: 150 ₽ за ларёк, 400 ₽ за магазин и 700 ₽ за каждую точку сети. Неоплаченная сумма становится долгом.</small>
+                <small className="cost-note">В конце дня списывается аренда: 400 ₽ за ларёк, 950 ₽ за магазин и 1 500 ₽ за супермаркет. Неоплаченная сумма становится долгом.</small>
               </section>
 
               <section className="panel automation-panel">
@@ -275,18 +257,18 @@ function App() {
                 {store.stage === 'kiosk' ? <div className="locked-feature"><LockKeyhole size={18} /><span>Автозаказ откроется после расширения ассортимента на этапе «Магазин».</span></div> : <>
                   <label className="switch-row"><div><strong>Включить автозаказ</strong><span>Автозаказ ограничен свободным местом и кассой</span></div><input type="checkbox" checked={autoDraft.enabled} onChange={(event) => setAutoDraft({ ...autoDraft, enabled: event.target.checked })} /></label>
                   <div className="settings-row"><label>Заказать, если остаток ниже<input type="number" min="1" value={autoDraft.threshold} onChange={(event) => setAutoDraft({ ...autoDraft, threshold: Number(event.target.value) })} /><span>шт.</span></label><label>Количество в заказе<input type="number" min="1" value={autoDraft.quantity} onChange={(event) => setAutoDraft({ ...autoDraft, quantity: Number(event.target.value) })} /><span>шт.</span></label></div>
-                  <button className="save-settings" onClick={() => { state.setAutomation(autoDraft.enabled, autoDraft.threshold, autoDraft.quantity); notify('Правило автозаказа сохранено для всех точек сети') }}>Сохранить правило</button>
+                  <button className="save-settings" onClick={() => { state.setAutomation(autoDraft.enabled, autoDraft.threshold, autoDraft.quantity); notify('Правило автозаказа сохранено') }}>Сохранить правило</button>
                 </>}
               </section>
 
               <section className="panel demand-panel">
-                <div className="panel-heading"><div><span>РЕКЛАМНАЯ КАМПАНИЯ</span><h2>{store.stage === 'network' ? 'Общая реклама сети' : 'Реклама магазина'}</h2></div><Megaphone size={18} /></div>
+                <div className="panel-heading"><div><span>РЕКЛАМНАЯ КАМПАНИЯ</span><h2>{store.stage === 'network' ? 'Реклама супермаркета' : 'Реклама магазина'}</h2></div><Megaphone size={18} /></div>
                 {store.stage === 'kiosk' ? <div className="locked-feature"><LockKeyhole size={18} /><span>Реклама и аналитика спроса открываются на этапе «Магазин».</span></div> : store.stage === 'store' ? <>
                   <p className="system-copy">Реклама увеличивает поток покупателей на 25%. Списание 250 ₽ происходит каждый игровой день, только если в кассе достаточно денег.</p>
                   <label className="switch-row"><div><strong>Локальная реклама</strong><span>{store.localAdsEnabled ? '250 ₽ в день' : 'Кампания выключена'}</span></div><input type="checkbox" checked={store.localAdsEnabled} onChange={(event) => notify(state.setLocalAds(event.target.checked))} /></label>
                 </> : <>
-                  <p className="system-copy">Одна кампания увеличивает спрос во всех магазинах на 25%. Стоимость списывается с управляющей точки: 1 500 ₽ за игровой день, только при наличии средств.</p>
-                  <label className="switch-row"><div><strong>Общая реклама сети</strong><span>{state.sharedAdsEnabled ? '1 500 ₽ в день с центральной кассы' : 'Кампания выключена'}</span></div><input type="checkbox" checked={state.sharedAdsEnabled} onChange={(event) => notify(state.setSharedAds(event.target.checked))} /></label>
+                  <p className="system-copy">Кампания увеличивает поток покупателей на 25%. Стоимость — 1 500 ₽ за игровой день, только при наличии средств в кассе.</p>
+                  <label className="switch-row"><div><strong>Реклама супермаркета</strong><span>{state.supermarketAdsEnabled ? '1 500 ₽ в день' : 'Кампания выключена'}</span></div><input type="checkbox" checked={state.supermarketAdsEnabled} onChange={(event) => notify(state.setSupermarketAds(event.target.checked))} /></label>
                 </>}
               </section>
 
@@ -300,30 +282,13 @@ function App() {
               </section>
             </div>
 
-            {store.stage === 'network' && <>
-              <section className="panel network-panel">
-                <div className="panel-heading"><div><span>ЦЕНТРАЛЬНЫЙ СКЛАД</span><h2>Оптовые закупки и отгрузки</h2></div><Warehouse size={19} /></div>
-                <p className="system-copy">Оптовая цена — на 20% ниже розничной закупочной. Оплата списывается с центральной точки; перемещения не создают доходов или расходов.</p>
-                <div className="warehouse-capacity">Занято: {Object.values(state.centralWarehouse).reduce((sum, amount) => sum + amount, 0)} / {state.warehouseCapacity} единиц · касса центра: {state.stores[0].cash.toLocaleString('ru-RU')} ₽</div>
-                <div className="table-panel warehouse-table"><table><thead><tr><th>Товар</th><th>На складе</th><th>Цена оптом</th><th>Партия, шт.</th><th>Действия</th></tr></thead><tbody>
-                  {store.products.map((product) => <tr key={product.id}><td>{product.emoji} {product.name}</td><td>{state.centralWarehouse[product.id] ?? 0}</td><td>{Math.round(product.buyPrice * 0.8).toLocaleString('ru-RU')} ₽</td><td><input className="logistics-quantity" type="number" min="1" value={logisticsQuantities[product.id] ?? 10} onChange={(event) => setLogisticsQuantities({ ...logisticsQuantities, [product.id]: Number(event.target.value) })} /></td><td><div className="logistics-actions"><button onClick={() => notify(state.wholesalePurchase(product.id, logisticsQuantities[product.id] ?? 10))}><PackagePlus size={15} /> Опт −20%</button><button disabled={!(state.centralWarehouse[product.id] ?? 0)} onClick={() => notify(state.transferFromWarehouse(product.id, logisticsQuantities[product.id] ?? 10))}><ArrowLeftRight size={15} /> В эту точку</button></div></td></tr>)}
-                </tbody></table></div>
-                <div className="network-actions">
-                  <div><label>Точка-получатель<select value={targetStore?.id ?? ''} onChange={(event) => setLogisticsTargetId(event.target.value)}>{state.stores.filter((outlet) => outlet.id !== store.id).map((outlet) => <option key={outlet.id} value={outlet.id}>{outlet.name}</option>)}</select></label>
-                    <label>Товар для перемещения<select value={logisticsProductId || store.products[0]?.id} onChange={(event) => setLogisticsProductId(event.target.value)}>{store.products.map((product) => <option key={product.id} value={product.id}>{product.name} · {product.stock} шт.</option>)}</select></label>
-                    <label>Количество<input type="number" min="1" value={logisticsQuantities[logisticsProductId || store.products[0]?.id] ?? 10} onChange={(event) => setLogisticsQuantities({ ...logisticsQuantities, [logisticsProductId || store.products[0]?.id]: Number(event.target.value) })} /></label>
-                    <button disabled={!targetStore} onClick={() => targetStore && notify(state.transferBetweenStores(logisticsProductId || store.products[0].id, logisticsQuantities[logisticsProductId || store.products[0].id] ?? 10, targetStore.id))}><ArrowLeftRight size={15} /> Между точками</button>
-                  </div>
-                  <div><label>Перевод оборотных денег, ₽<input type="number" min="1" value={fundingAmount} onChange={(event) => setFundingAmount(event.target.value)} /></label><button disabled={!targetStore} onClick={() => targetStore && notify(state.fundOutlet(targetStore.id, Number(fundingAmount)))}><WalletCards size={15} /> Пополнить точку</button></div>
-                  <div className="open-outlet"><span>Открытие новой точки стоит 45 000 ₽ (списывается с центральной кассы).</span><button disabled={state.stores.length >= 5 || state.stores[0].cash < 45000} onClick={() => notify(state.openOutlet())}>Открыть ещё одну точку</button></div>
-                </div>
-              </section>
-
-              <section className="panel comparison-panel">
-                <div className="panel-heading"><div><span>СРАВНИТЕЛЬНАЯ АНАЛИТИКА</span><h2>Эффективность точек сети</h2></div><BarChart3 size={19} /></div>
-                <div className="table-panel"><table><thead><tr><th>Точка</th><th>Выручка</th><th>Прибыль</th><th>Зарплаты</th><th>Остатки</th><th>Касса</th></tr></thead><tbody>{performance.map((outlet) => <tr key={outlet.store.id}><td><strong>{outlet.store.name}</strong></td><td>{outlet.revenue.toLocaleString('ru-RU')} ₽</td><td className={outlet.profit >= 0 ? 'positive' : 'loss-hint'}>{outlet.profit.toLocaleString('ru-RU')} ₽</td><td>{outlet.wages.toLocaleString('ru-RU')} ₽</td><td>{outlet.stockValue.toLocaleString('ru-RU')} ₽</td><td>{outlet.store.cash.toLocaleString('ru-RU')} ₽</td></tr>)}</tbody></table></div>
-              </section>
-            </>}
+            {store.stage === 'network' && <section className="panel network-panel">
+              <div className="panel-heading"><div><span>ОПТОВЫЕ ПОСТАВКИ</span><h2>Закупка в склад супермаркета</h2></div><Warehouse size={19} /></div>
+              <p className="system-copy">Оптовая цена на 20% ниже обычной закупочной. Поставка сразу попадает в склад супермаркета; оплата и остатки отражаются в журнале операций.</p>
+              <div className="table-panel warehouse-table"><table><thead><tr><th>Товар</th><th>Остаток</th><th>Цена оптом</th><th>Количество</th><th>Действие</th></tr></thead><tbody>
+                {store.products.map((product) => <tr key={product.id}><td>{product.emoji} {product.name}</td><td>{product.stock} шт.</td><td>{Math.round(product.buyPrice * 0.8).toLocaleString('ru-RU')} ₽</td><td><input className="logistics-quantity" aria-label={`Количество оптовой поставки: ${product.name}`} type="number" min="1" value={wholesaleQuantities[product.id] ?? 10} onChange={(event) => setWholesaleQuantities({ ...wholesaleQuantities, [product.id]: Number(event.target.value) })} /></td><td><button onClick={() => notify(state.wholesalePurchase(product.id, wholesaleQuantities[product.id] ?? 10))}><PackagePlus size={15} /> Купить оптом −20%</button></td></tr>)}
+              </tbody></table></div>
+            </section>}
             <button className="reset-game" onClick={() => { if (window.confirm('Начать игру заново?')) state.resetGame() }}>Сбросить весь прогресс</button>
           </div>
         )}
@@ -341,7 +306,7 @@ function App() {
             {selectedOperation.type === 'staffing' && selectedOperation.staffBefore && selectedOperation.staffAfter && <div className="sale-breakdown"><div><span>Кассиры</span><strong>{selectedOperation.staffBefore.cashier} → {selectedOperation.staffAfter.cashier}</strong></div><div><span>Управляющие</span><strong>{selectedOperation.staffBefore.manager} → {selectedOperation.staffAfter.manager}</strong></div></div>}
             {selectedOperation.cost > 0 && selectedOperation.type !== 'sale' && <div className="event-cost"><span>{selectedOperation.type === 'wage' ? 'Начисленная зарплата' : selectedOperation.type === 'rent' ? 'Аренда за игровой день' : selectedOperation.type === 'advertising' ? 'Расходы на рекламу' : selectedOperation.type === 'wholesale' ? 'Оптовая закупка (со скидкой 20%)' : selectedOperation.type === 'purchase' ? 'Расходы на закупку' : 'Стоимость улучшения / расширения'}</span><strong>−{selectedOperation.cost.toLocaleString('ru-RU')} ₽</strong></div>}
             <div className="stock-changes">
-              <h3>{selectedOperation.type === 'wholesale' ? 'Остатки центрального склада' : `Остатки: ${selectedOperation.storeName}`}</h3>
+              <h3>Изменение запасов: {selectedOperation.storeName}</h3>
               {Object.entries(selectedOperation.stockAfter).map(([id, amount]) => {
                 const product = store.products.find((item) => item.id === id)
                 const before = selectedOperation.stockBefore[id] ?? 0

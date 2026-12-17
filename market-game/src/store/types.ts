@@ -97,10 +97,7 @@ export type GameState = {
   autoThreshold: number
   autoQuantity: number
   totalWithdrawn: number
-  centralWarehouse: Record<string, number>
-  centralWarehouseCosts: Record<string, number>
-  warehouseCapacity: number
-  sharedAdsEnabled: boolean
+  supermarketAdsEnabled: boolean
   getActiveStore: () => Store
   selectStore: (storeId: string) => string
   purchase: (productId: string, quantity: number) => string
@@ -111,13 +108,9 @@ export type GameState = {
   hireEmployee: (role: EmployeeRole) => string
   fireEmployee: (role: EmployeeRole) => string
   setLocalAds: (enabled: boolean) => string
-  setSharedAds: (enabled: boolean) => string
+  setSupermarketAds: (enabled: boolean) => string
   buyStageUpgrade: () => string
-  openOutlet: () => string
-  transferFromWarehouse: (productId: string, quantity: number) => string
-  transferBetweenStores: (productId: string, quantity: number, destinationId: string) => string
   wholesalePurchase: (productId: string, quantity: number) => string
-  fundOutlet: (destinationId: string, amount: number) => string
   setAutomation: (enabled: boolean, threshold: number, quantity: number) => void
   resetDemand: () => void
   adaptDemand: () => void
@@ -125,8 +118,8 @@ export type GameState = {
 }
 
 export type CommerceSlice = Pick<GameState, 'purchase' | 'setPrice' | 'withdraw'>
-export type BusinessSlice = Pick<GameState, 'hireEmployee' | 'fireEmployee' | 'setLocalAds' | 'setSharedAds' | 'buyStageUpgrade' | 'openOutlet' | 'expand'>
-export type NetworkSlice = Pick<GameState, 'transferFromWarehouse' | 'transferBetweenStores' | 'wholesalePurchase' | 'fundOutlet'>
+export type BusinessSlice = Pick<GameState, 'hireEmployee' | 'fireEmployee' | 'setLocalAds' | 'setSupermarketAds' | 'buyStageUpgrade' | 'expand'>
+export type NetworkSlice = Pick<GameState, 'wholesalePurchase'>
 export type SimulationSlice = Pick<GameState, 'generateDay' | 'adaptDemand'>
 export type SettingsSlice = Pick<GameState, 'getActiveStore' | 'selectStore' | 'setAutomation' | 'resetDemand' | 'resetGame'>
 

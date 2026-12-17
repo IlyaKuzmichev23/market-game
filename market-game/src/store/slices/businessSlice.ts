@@ -8,7 +8,7 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
         const state = get()
         const store = state.stores.find((item) => item.id === state.activeStoreId)!
         if (store.stage === 'kiosk') return 'Сотрудников можно нанимать после перехода к этапу «Магазин».'
-        if (role === 'manager' && store.stage !== 'network') return 'Управляющие доступны только торговой сети.'
+        if (role === 'manager' && store.stage !== 'network') return 'Управляющие доступны только супермаркету.'
         if (store.staff[role] >= 5) return 'В этой точке уже достигнут лимит сотрудников этой должности.'
         const updatedStaff = { ...store.staff, [role]: store.staff[role] + 1 }
         const roleName = role === 'cashier' ? 'кассир' : 'управляющий'
@@ -93,29 +93,29 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
         })
         return enabled ? 'Реклама включена: спрос повысится, ежедневная стоимость — 250 ₽.' : 'Реклама выключена.'
       },
-      setSharedAds: (enabled) => {
+      setSupermarketAds: (enabled) => {
         const state = get()
-        const headquarters = state.stores[0]
-        if (!headquarters || headquarters.stage !== 'network') return 'Общая реклама доступна только торговой сети.'
-        if (state.sharedAdsEnabled === enabled) return enabled ? 'Общая реклама уже включена.' : 'Общая реклама уже выключена.'
+        const store = state.stores.find((item) => item.id === state.activeStoreId)
+        if (!store || store.stage !== 'network') return 'Реклама супермаркета доступна только на финальном этапе.'
+        if (state.supermarketAdsEnabled === enabled) return enabled ? 'Реклама уже включена.' : 'Реклама уже выключена.'
         const operation: Operation = {
           id: crypto.randomUUID(),
           type: 'advertising',
-          storeId: headquarters.id,
-          storeName: headquarters.name,
+          storeId: store.id,
+          storeName: store.name,
           day: state.day,
           createdAt: new Date().toISOString(),
-          description: enabled ? 'Запущена общая реклама сети' : 'Остановлена общая реклама сети',
+          description: enabled ? 'Запущена реклама супермаркета' : 'Остановлена реклама супермаркета',
           items: [],
           revenue: 0,
           cost: 0,
-          cashBefore: headquarters.cash,
-          cashAfter: headquarters.cash,
-          stockBefore: Object.fromEntries(headquarters.products.map((item) => [item.id, item.stock])),
-          stockAfter: Object.fromEntries(headquarters.products.map((item) => [item.id, item.stock])),
+          cashBefore: store.cash,
+          cashAfter: store.cash,
+          stockBefore: Object.fromEntries(store.products.map((item) => [item.id, item.stock])),
+          stockAfter: Object.fromEntries(store.products.map((item) => [item.id, item.stock])),
         }
-        set({ sharedAdsEnabled: enabled, operations: [operation, ...state.operations] })
-        return enabled ? 'Общая реклама включена: спрос повысится во всех точках, стоимость — 1 500 ₽ в день.' : 'Общая реклама выключена.'
+        set({ supermarketAdsEnabled: enabled, operations: [operation, ...state.operations] })
+        return enabled ? 'Реклама супермаркета включена: спрос повысится, стоимость — 1 500 ₽ в день.' : 'Реклама супермаркета выключена.'
       },
       buyStageUpgrade: () => {
         const state = get()
@@ -155,55 +155,6 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
         })
         return `Улучшение куплено: склад +${capacityIncrease} мест, спрос и поток покупателей повышены.`
       },
-      openOutlet: () => {
-        const state = get()
-        const headquarters = state.stores[0]
-        if (!headquarters || headquarters.stage !== 'network') return 'Новые торговые точки доступны после создания сети.'
-        if (state.stores.length >= 5) return 'В сети уже открыты пять точек — это предел демо-версии.'
-        const cost = 45000
-        if (headquarters.cash < cost) return `Для открытия точки нужно ${money(cost)} в кассе управляющей точки.`
-        const outletNumber = state.stores.length + 1
-        const newOutlet: Store = {
-          ...headquarters,
-          id: `store-${crypto.randomUUID()}`,
-          name: `Свежая точка · ${outletNumber}`,
-          cash: 0,
-          withdrawn: 0,
-          products: headquarters.products.map((product) => ({ ...product, stock: 0 })),
-          staff: { cashier: 0, manager: 0 },
-          wageDebt: 0,
-          rentDebt: 0,
-          localAdsEnabled: false,
-          stageUpgrades: { kiosk: 0, store: 0, network: 0 },
-          stockCapacity: 300,
-        }
-        const operation: Operation = {
-          id: crypto.randomUUID(),
-          type: 'outlet',
-          storeId: headquarters.id,
-          storeName: headquarters.name,
-          relatedStoreId: newOutlet.id,
-          relatedStoreName: newOutlet.name,
-          day: state.day,
-          createdAt: new Date().toISOString(),
-          description: `Открыта новая точка: ${newOutlet.name}`,
-          items: [],
-          revenue: 0,
-          cost,
-          cashBefore: headquarters.cash,
-          cashAfter: headquarters.cash - cost,
-          stockBefore: Object.fromEntries(headquarters.products.map((item) => [item.id, item.stock])),
-          stockAfter: Object.fromEntries(headquarters.products.map((item) => [item.id, item.stock])),
-        }
-        set({
-          stores: [
-            ...state.stores.map((item) => item.id === headquarters.id ? { ...item, cash: item.cash - cost } : item),
-            newOutlet,
-          ],
-          operations: [operation, ...state.operations],
-        })
-        return `Открыта ${newOutlet.name}. Переведите в неё товары и оборотные деньги.`
-      },
       expand: () => {
         const state = get()
         const active = state.stores.find((item) => item.id === state.activeStoreId)!
@@ -220,7 +171,7 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
         const nextStage = readiness.nextStage
         const cost = readiness.cost
         const isFirstExpansion = nextStage === 'store'
-        const name = isFirstExpansion ? 'Магазин «У дома»' : 'Свежая точка · Центр'
+        const name = isFirstExpansion ? 'Магазин «У дома»' : 'Супермаркет «У дома»'
         const capacity = isFirstExpansion ? 180 : 300
         const currentProducts = isFirstExpansion
           ? [...active.products, ...expandedProducts.map((product) => ({ ...product }))]
@@ -235,32 +186,16 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
           stockCapacity: capacity,
           localAdsEnabled: false,
         }
-        const newOutlet: Store | null = isFirstExpansion ? null : {
-          ...upgradedStore,
-          id: `store-${crypto.randomUUID()}`,
-          name: 'Свежая точка · 2',
-          cash: 0,
-          withdrawn: 0,
-          products: currentProducts.map((product) => ({ ...product, stock: 0 })),
-          inventoryCosts: Object.fromEntries(currentProducts.map((product) => [product.id, 0])),
-          staff: { cashier: 0, manager: 0 },
-          wageDebt: 0,
-          rentDebt: 0,
-          localAdsEnabled: false,
-          stageUpgrades: { kiosk: 0, store: 0, network: 0 },
-        }
         const operation: Operation = {
           id: crypto.randomUUID(),
           type: 'expansion',
           storeId: active.id,
           storeName: name,
-          relatedStoreId: newOutlet?.id,
-          relatedStoreName: newOutlet?.name,
           day: state.day,
           createdAt: new Date().toISOString(),
           description: isFirstExpansion
             ? 'Расширение: ларёк → магазин'
-            : 'Расширение: магазин → торговая сеть, открыта вторая точка',
+            : 'Расширение: магазин → супермаркет',
           items: [],
           revenue: 0,
           cost,
@@ -270,16 +205,11 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
           stockAfter: Object.fromEntries(currentProducts.map((item) => [item.id, item.stock])),
         }
         set({
-          stores: [
-            ...state.stores.map((item) => item.id === active.id ? upgradedStore : item),
-            ...(newOutlet ? [newOutlet] : []),
-          ],
-          centralWarehouse: newOutlet ? Object.fromEntries(currentProducts.map((product) => [product.id, 0])) : state.centralWarehouse,
-          centralWarehouseCosts: newOutlet ? Object.fromEntries(currentProducts.map((product) => [product.id, 0])) : state.centralWarehouseCosts,
+          stores: state.stores.map((item) => item.id === active.id ? upgradedStore : item),
           operations: [operation, ...state.operations],
         })
         return isFirstExpansion
           ? 'Открыт этап «Магазин»: доступны 4 новых товара, большой склад, сотрудники, автоматические заказы и реклама.'
-          : 'Открыт этап «Торговая сеть»: доступны несколько точек, центральный склад, перемещения, управляющие и оптовые закупки.'
+          : 'Открыт этап «Супермаркет»: доступны управляющие, оптовые закупки со скидкой 20% и расширенная аналитика.'
       },
 })

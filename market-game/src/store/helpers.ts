@@ -2,8 +2,10 @@ import type { BusinessStage, ExpansionReadiness, Operation, Product, Store } fro
 
 export const getPriceDemandMultiplier = (product: Product) => {
   const referencePrice = product.referencePrice ?? product.buyPrice * 1.65
-  return Math.max(0.25, Math.min(1.8, (referencePrice / product.sellPrice) ** 1.5))
+  return Math.max(0, Math.min(1.8, (referencePrice / product.sellPrice) ** 1.5))
 }
+
+export const getMaxSellPrice = (product: Product) => product.buyPrice * 2
 
 export const nextStageFor = (stage: BusinessStage): BusinessStage | null =>
   stage === 'kiosk' ? 'store' : stage === 'store' ? 'network' : null
@@ -72,4 +74,4 @@ export const getCustomerAvailabilityFactor = (products: Product[], targetStock: 
 }
 
 export const getDailyRent = (store: Store) =>
-  store.stage === 'network' ? 700 : store.stage === 'store' ? 400 : 150
+  store.stage === 'network' ? 1500 : store.stage === 'store' ? 950 : 400

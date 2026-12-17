@@ -29,9 +29,6 @@ export const createSettingsSlice: StateCreator<GameState, [], [], SettingsSlice>
         autoThreshold: 8,
         autoQuantity: 12,
         totalWithdrawn: 0,
-        centralWarehouse: {},
-        centralWarehouseCosts: {},
-        warehouseCapacity: 600,
-        sharedAdsEnabled: false,
+        supermarketAdsEnabled: false,
       }),
 })
