@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import type { CSSProperties } from 'react'
 import { BarChart3, Bell, Box, ChevronRight, CircleDollarSign, History, LayoutDashboard, LockKeyhole, Megaphone, PackagePlus, Search, Settings2, Store as StoreIcon, TrendingUp, UserRoundMinus, UserRoundPlus, Users, WalletCards, Warehouse, X, Zap } from 'lucide-react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { getDailyRent, getExpansionReadiness, getMaxSellPrice, getPriceDemandMultiplier, useGameStore } from './store'
@@ -38,7 +39,29 @@ function App() {
 
   const periodOperations = state.operations.filter((operation) => operation.storeId === store.id)
   const todayOperations = periodOperations.filter((operation) => operation.day === state.day)
-  const customersToday = todayOperations.filter((operation) => operation.type === 'sale').length
+  const todaySales = todayOperations.filter((operation) => operation.type === 'sale')
+  const customersToday = todaySales.length
+  const customerSprites = todaySales.slice(-8).map((operation, index) => {
+    const seed = [...operation.id].reduce((sum, character) => sum + character.charCodeAt(0), 0)
+    const starts = [
+      { x: 14, y: 78 },
+      { x: 83, y: 78 },
+      { x: 31, y: 88 },
+      { x: 70, y: 87 },
+      { x: 8, y: 68 },
+      { x: 92, y: 68 },
+    ]
+    const start = starts[seed % starts.length]
+    return {
+      id: operation.id,
+      image: `/images/customers/man${(seed % 12) + 1}.png`,
+      style: {
+        '--from-x': `${start.x}%`,
+        '--from-y': `${start.y}%`,
+        '--arrival-delay': `${index * 0.8}s`,
+      } as CSSProperties,
+    }
+  })
   const revenue = periodOperations.reduce((sum, operation) => sum + operation.revenue, 0)
   const costOfGoodsSold = periodOperations.reduce((sum, operation) => sum + getSaleCost(operation), 0)
   const operatingCosts = periodOperations.reduce((sum, operation) =>
@@ -101,7 +124,7 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" onContextMenu={(event) => event.preventDefault()}>
       <aside className="sidebar">
         <div className="brand"><div className="brand-mark"><StoreIcon size={21} /></div><div><strong>МАРКЕТ</strong><span>твоё дело</span></div></div>
         <nav>
@@ -141,7 +164,19 @@ function App() {
                     className="stage-image"
                     src={`/images/${store.stage}.jpeg`}
                     alt={`${store.stage === 'kiosk' ? 'Ларёк' : store.stage === 'store' ? 'Магазин' : 'Супермаркет'} — игровое поле`}
+                    draggable={false}
                   />
+                  <div className="customer-sprites" aria-hidden="true">
+                    {customerSprites.map((customer) => (
+                      <img
+                        key={customer.id}
+                        className="customer-sprite"
+                        src={customer.image}
+                        alt=""
+                        style={customer.style}
+                      />
+                    ))}
+                  </div>
                 </div>
                 <div className="store-actions"><div className="customer-count" title="Поток покупателей зависит от разнообразия товаров и объёма остатков."><Users size={17} /><span>Покупатели сегодня</span><strong>{customersToday}</strong></div><button className="primary" onClick={() => notify(state.generateDay(1))}><Zap size={17} /> Следующий день</button></div>
               </section>
