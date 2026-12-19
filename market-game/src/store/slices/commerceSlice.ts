@@ -6,6 +6,7 @@ export const createCommerceSlice: StateCreator<GameState, [], [], CommerceSlice>
       purchase: (productId, quantity) => {
         if (!Number.isInteger(quantity) || quantity < 1) return 'Количество должно быть целым числом больше нуля.'
         const state = get()
+        if (state.shiftPhase === 'open') return 'Закупки доступны в подготовке до открытия смены.'
         const store = state.stores.find((item) => item.id === state.activeStoreId)!
         const product = store.products.find((item) => item.id === productId)!
         if (!product) return 'Товар не найден.'
@@ -51,6 +52,7 @@ export const createCommerceSlice: StateCreator<GameState, [], [], CommerceSlice>
       setPrice: (productId, price) => {
         if (!Number.isFinite(price) || price <= 0) return 'Цена должна быть больше нуля.'
         const state = get()
+        if (state.shiftPhase === 'open') return 'Цены можно менять только между сменами.'
         const store = state.stores.find((item) => item.id === state.activeStoreId)!
         const product = store.products.find((item) => item.id === productId)
         if (!product) return 'Товар не найден.'

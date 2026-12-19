@@ -20,7 +20,16 @@ const createGameState: StateCreator<GameState> = (set, get, api) => ({
       autoThreshold: 8,
       autoQuantity: 12,
       totalWithdrawn: 0,
-      supermarketAdsEnabled: false,
+      sharedAdsEnabled: false,
+      centralWarehouse: {},
+      centralWarehouseCosts: {},
+      warehouseCapacity: 600,
+      shiftPhase: 'preparation',
+      shiftElapsedMs: 0,
+      shiftCustomersByStore: {},
+      shiftCustomersSpawnedByStore: {},
+      shiftCustomersServedByStore: {},
+      pendingCustomerArrivals: [],
       ...createCommerceSlice(set, get, api),
       ...createBusinessSlice(set, get, api),
       ...createNetworkSlice(set, get, api),
@@ -31,10 +40,10 @@ const createGameState: StateCreator<GameState> = (set, get, api) => ({
 export const useGameStore = create<GameState>()(
   persist(createGameState, {
     name: 'market-game-save-v1',
-    version: 4,
+    version: 6,
     migrate: migrateGameState,
   }),
 )
 
-export { getDailyRent, getExpansionReadiness, getMaxSellPrice, getPriceDemandMultiplier } from './store/helpers'
+export { CUSTOMER_ARRIVAL_DURATION_MS, getDailyRent, getExpansionReadiness, getMaxSellPrice, getPriceDemandMultiplier, SHIFT_DURATION_MS } from './store/helpers'
 export type * from './store/types'

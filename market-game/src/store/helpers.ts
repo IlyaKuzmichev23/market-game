@@ -30,6 +30,7 @@ export const getExpansionReadiness = (
   store: Store,
   operations: Operation[],
   currentDay: number,
+  shiftPhase: 'preparation' | 'open' | 'closed',
 ): ExpansionReadiness => {
   const nextStage = nextStageFor(store.stage)
   if (!nextStage) {
@@ -40,11 +41,12 @@ export const getExpansionReadiness = (
     ? { cost: 30000, salesRequired: 20, profitRequired: 5000 }
     : { cost: 90000, salesRequired: 50, profitRequired: 15000 }
   const salesCompleted = operations.filter((operation) => operation.storeId === store.id && operation.type === 'sale').length
-  const startDay = currentDay - 3
-  const profitCompleted = startDay < 1
+  const lastCompletedDay = shiftPhase === 'closed' ? currentDay : currentDay - 1
+  const startDay = Math.max(1, lastCompletedDay - 2)
+  const profitCompleted = lastCompletedDay < 1
     ? 0
     : operations
-      .filter((operation) => operation.storeId === store.id && operation.day >= startDay && operation.day < currentDay)
+      .filter((operation) => operation.storeId === store.id && operation.day >= startDay && operation.day <= lastCompletedDay)
       .reduce((sum, operation) => sum + operationProfit(operation, store), 0)
 
   return {
@@ -61,6 +63,9 @@ export const dailyCapacity = (store: Store) => {
   const internalImprovements = Object.values(store.stageUpgrades).reduce((sum, level) => sum + level, 0)
   return baseCustomers + store.staff.cashier * 3 + store.staff.manager * 4 + internalImprovements
 }
+
+export const SHIFT_DURATION_MS = 120_000
+export const CUSTOMER_ARRIVAL_DURATION_MS = 3_000
 
 export const totalStock = (products: Product[]) => products.reduce((sum, product) => sum + product.stock, 0)
 

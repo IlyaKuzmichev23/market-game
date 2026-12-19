@@ -13,6 +13,7 @@ export type OperationType =
   | 'upgrade'
   | 'staffing'
   | 'wholesale'
+  | 'shift'
   | 'transfer'
   | 'funding'
   | 'outlet'
@@ -77,6 +78,13 @@ export type Store = {
   stageUpgrades: Record<BusinessStage, number>
 }
 
+export type PendingCustomerArrival = {
+  id: string
+  storeId: string
+  startedAtMs: number
+  animationDelayMs: number
+}
+
 export type ExpansionReadiness = {
   nextStage: BusinessStage | null
   cost: number
@@ -97,29 +105,44 @@ export type GameState = {
   autoThreshold: number
   autoQuantity: number
   totalWithdrawn: number
-  supermarketAdsEnabled: boolean
+  sharedAdsEnabled: boolean
+  centralWarehouse: Record<string, number>
+  centralWarehouseCosts: Record<string, number>
+  warehouseCapacity: number
+  shiftPhase: 'preparation' | 'open' | 'closed'
+  shiftElapsedMs: number
+  shiftCustomersByStore: Record<string, number>
+  shiftCustomersSpawnedByStore: Record<string, number>
+  shiftCustomersServedByStore: Record<string, number>
+  pendingCustomerArrivals: PendingCustomerArrival[]
   getActiveStore: () => Store
   selectStore: (storeId: string) => string
   purchase: (productId: string, quantity: number) => string
   withdraw: (amount: number) => string
-  generateDay: (days: number) => string
+  startShift: () => string
+  advanceShift: (elapsedMs: number) => void
+  closeShift: () => string
   expand: () => string
   setPrice: (productId: string, price: number) => string
   hireEmployee: (role: EmployeeRole) => string
   fireEmployee: (role: EmployeeRole) => string
   setLocalAds: (enabled: boolean) => string
-  setSupermarketAds: (enabled: boolean) => string
+  setSharedAds: (enabled: boolean) => string
   buyStageUpgrade: () => string
   wholesalePurchase: (productId: string, quantity: number) => string
-  setAutomation: (enabled: boolean, threshold: number, quantity: number) => void
+  transferFromWarehouse: (productId: string, quantity: number) => string
+  transferBetweenStores: (productId: string, quantity: number, destinationId: string) => string
+  fundOutlet: (destinationId: string, amount: number) => string
+  openOutlet: () => string
+  setAutomation: (enabled: boolean, threshold: number, quantity: number) => string
   resetDemand: () => void
   adaptDemand: () => void
   resetGame: () => void
 }
 
 export type CommerceSlice = Pick<GameState, 'purchase' | 'setPrice' | 'withdraw'>
-export type BusinessSlice = Pick<GameState, 'hireEmployee' | 'fireEmployee' | 'setLocalAds' | 'setSupermarketAds' | 'buyStageUpgrade' | 'expand'>
-export type NetworkSlice = Pick<GameState, 'wholesalePurchase'>
-export type SimulationSlice = Pick<GameState, 'generateDay' | 'adaptDemand'>
+export type BusinessSlice = Pick<GameState, 'hireEmployee' | 'fireEmployee' | 'setLocalAds' | 'setSharedAds' | 'buyStageUpgrade' | 'expand'>
+export type NetworkSlice = Pick<GameState, 'wholesalePurchase' | 'transferFromWarehouse' | 'transferBetweenStores' | 'fundOutlet' | 'openOutlet'>
+export type SimulationSlice = Pick<GameState, 'startShift' | 'advanceShift' | 'closeShift' | 'adaptDemand'>
 export type SettingsSlice = Pick<GameState, 'getActiveStore' | 'selectStore' | 'setAutomation' | 'resetDemand' | 'resetGame'>
 

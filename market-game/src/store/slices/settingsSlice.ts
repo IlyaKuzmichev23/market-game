@@ -10,8 +10,11 @@ export const createSettingsSlice: StateCreator<GameState, [], [], SettingsSlice>
         set({ activeStoreId: storeId })
         return ''
       },
-      setAutomation: (enabled, threshold, quantity) =>
-        set({ automationEnabled: enabled, autoThreshold: threshold, autoQuantity: quantity }),
+      setAutomation: (enabled, threshold, quantity) => {
+        if (get().shiftPhase === 'open') return 'Настраивать автозаказ можно только между сменами.'
+        set({ automationEnabled: enabled, autoThreshold: threshold, autoQuantity: quantity })
+        return 'Правило автозаказа сохранено.'
+      },
       resetDemand: () => set({ demandModifiers: { bread: 1, milk: 1, apples: 1, coffee: 1 } }),
       resetGame: () => set({
         day: 1,
@@ -29,6 +32,13 @@ export const createSettingsSlice: StateCreator<GameState, [], [], SettingsSlice>
         autoThreshold: 8,
         autoQuantity: 12,
         totalWithdrawn: 0,
-        supermarketAdsEnabled: false,
+        sharedAdsEnabled: false,
+        centralWarehouse: {},
+        centralWarehouseCosts: {},
+        warehouseCapacity: 600,
+        shiftPhase: 'preparation',
+        shiftElapsedMs: 0,
+        shiftCustomersByStore: {},
+        shiftCustomersServedByStore: {},
       }),
 })

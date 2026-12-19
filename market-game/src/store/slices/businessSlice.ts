@@ -6,9 +6,10 @@ import { getExpansionReadiness, money } from '../helpers'
 export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice> = (set, get) => ({
       hireEmployee: (role) => {
         const state = get()
+        if (state.shiftPhase === 'open') return 'Нанимать сотрудников можно только между сменами.'
         const store = state.stores.find((item) => item.id === state.activeStoreId)!
         if (store.stage === 'kiosk') return 'Сотрудников можно нанимать после перехода к этапу «Магазин».'
-        if (role === 'manager' && store.stage !== 'network') return 'Управляющие доступны только супермаркету.'
+        if (role === 'manager' && store.stage !== 'network') return 'Управляющие доступны только торговой сети.'
         if (store.staff[role] >= 5) return 'В этой точке уже достигнут лимит сотрудников этой должности.'
         const updatedStaff = { ...store.staff, [role]: store.staff[role] + 1 }
         const roleName = role === 'cashier' ? 'кассир' : 'управляющий'
@@ -38,6 +39,7 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
       },
       fireEmployee: (role) => {
         const state = get()
+        if (state.shiftPhase === 'open') return 'Менять команду можно только между сменами.'
         const store = state.stores.find((item) => item.id === state.activeStoreId)!
         if (store.staff[role] < 1) return 'Сотрудников этой должности нет.'
         const updatedStaff = { ...store.staff, [role]: store.staff[role] - 1 }
@@ -68,6 +70,7 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
       },
       setLocalAds: (enabled) => {
         const state = get()
+        if (state.shiftPhase === 'open') return 'Настраивать рекламу можно только между сменами.'
         const store = state.stores.find((item) => item.id === state.activeStoreId)!
         if (store.stage !== 'store') return 'Локальная реклама доступна на этапе «Магазин».'
         if (store.localAdsEnabled === enabled) return enabled ? 'Реклама уже включена.' : 'Реклама уже выключена.'
@@ -93,11 +96,12 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
         })
         return enabled ? 'Реклама включена: спрос повысится, ежедневная стоимость — 250 ₽.' : 'Реклама выключена.'
       },
-      setSupermarketAds: (enabled) => {
+      setSharedAds: (enabled) => {
         const state = get()
-        const store = state.stores.find((item) => item.id === state.activeStoreId)
-        if (!store || store.stage !== 'network') return 'Реклама супермаркета доступна только на финальном этапе.'
-        if (state.supermarketAdsEnabled === enabled) return enabled ? 'Реклама уже включена.' : 'Реклама уже выключена.'
+        if (state.shiftPhase === 'open') return 'Настраивать рекламу можно только между сменами.'
+        const store = state.stores.find((item) => item.stage === 'network')
+        if (!store || store.stage !== 'network') return 'Общая реклама доступна только торговой сети.'
+        if (state.sharedAdsEnabled === enabled) return enabled ? 'Реклама уже включена.' : 'Реклама уже выключена.'
         const operation: Operation = {
           id: crypto.randomUUID(),
           type: 'advertising',
@@ -105,7 +109,7 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
           storeName: store.name,
           day: state.day,
           createdAt: new Date().toISOString(),
-          description: enabled ? 'Запущена реклама супермаркета' : 'Остановлена реклама супермаркета',
+          description: enabled ? 'Запущена общая реклама сети' : 'Остановлена общая реклама сети',
           items: [],
           revenue: 0,
           cost: 0,
@@ -114,11 +118,12 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
           stockBefore: Object.fromEntries(store.products.map((item) => [item.id, item.stock])),
           stockAfter: Object.fromEntries(store.products.map((item) => [item.id, item.stock])),
         }
-        set({ supermarketAdsEnabled: enabled, operations: [operation, ...state.operations] })
-        return enabled ? 'Реклама супермаркета включена: спрос повысится, стоимость — 1 500 ₽ в день.' : 'Реклама супермаркета выключена.'
+        set({ sharedAdsEnabled: enabled, operations: [operation, ...state.operations] })
+        return enabled ? 'Общая реклама включена: спрос повысится во всех точках, стоимость — 1 500 ₽ в день.' : 'Общая реклама сети выключена.'
       },
       buyStageUpgrade: () => {
         const state = get()
+        if (state.shiftPhase === 'open') return 'Внутренние улучшения доступны только между сменами.'
         const store = state.stores.find((item) => item.id === state.activeStoreId)!
         const level = store.stageUpgrades[store.stage]
         if (level >= 3) return 'Все внутренние улучшения текущего этапа уже куплены.'
@@ -157,8 +162,9 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
       },
       expand: () => {
         const state = get()
+        if (state.shiftPhase === 'open') return 'Расширение доступно только между сменами.'
         const active = state.stores.find((item) => item.id === state.activeStoreId)!
-        const readiness = getExpansionReadiness(active, state.operations, state.day)
+        const readiness = getExpansionReadiness(active, state.operations, state.day, state.shiftPhase)
         if (!readiness.nextStage) return 'У этого магазина уже достигнут последний этап.'
         if (active.cash < readiness.cost) return `Для расширения нужно ${money(readiness.cost)} в кассе этой точки.`
         if (readiness.salesCompleted < readiness.salesRequired) {
@@ -171,7 +177,7 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
         const nextStage = readiness.nextStage
         const cost = readiness.cost
         const isFirstExpansion = nextStage === 'store'
-        const name = isFirstExpansion ? 'Магазин «У дома»' : 'Супермаркет «У дома»'
+        const name = isFirstExpansion ? 'Магазин «У дома»' : 'Магазин «У дома» · Центр'
         const capacity = isFirstExpansion ? 180 : 300
         const currentProducts = isFirstExpansion
           ? [...active.products, ...expandedProducts.map((product) => ({ ...product }))]
@@ -186,16 +192,32 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
           stockCapacity: capacity,
           localAdsEnabled: false,
         }
+        const newOutlet: Store | null = isFirstExpansion ? null : {
+          ...upgradedStore,
+          id: `store-${crypto.randomUUID()}`,
+          name: 'Магазин «У дома» · 2',
+          cash: 0,
+          withdrawn: 0,
+          products: currentProducts.map((product) => ({ ...product, stock: 0 })),
+          inventoryCosts: Object.fromEntries(currentProducts.map((product) => [product.id, 0])),
+          staff: { cashier: 0, manager: 0 },
+          wageDebt: 0,
+          rentDebt: 0,
+          localAdsEnabled: false,
+          stageUpgrades: { kiosk: 0, store: 0, network: 0 },
+        }
         const operation: Operation = {
           id: crypto.randomUUID(),
           type: 'expansion',
           storeId: active.id,
           storeName: name,
+          relatedStoreId: newOutlet?.id,
+          relatedStoreName: newOutlet?.name,
           day: state.day,
           createdAt: new Date().toISOString(),
           description: isFirstExpansion
             ? 'Расширение: ларёк → магазин'
-            : 'Расширение: магазин → супермаркет',
+            : 'Расширение: магазин → торговая сеть, открыта вторая точка',
           items: [],
           revenue: 0,
           cost,
@@ -205,11 +227,14 @@ export const createBusinessSlice: StateCreator<GameState, [], [], BusinessSlice>
           stockAfter: Object.fromEntries(currentProducts.map((item) => [item.id, item.stock])),
         }
         set({
-          stores: state.stores.map((item) => item.id === active.id ? upgradedStore : item),
+          stores: [
+            ...state.stores.map((item) => item.id === active.id ? upgradedStore : item),
+            ...(newOutlet ? [newOutlet] : []),
+          ],
           operations: [operation, ...state.operations],
         })
         return isFirstExpansion
           ? 'Открыт этап «Магазин»: доступны 4 новых товара, большой склад, сотрудники, автоматические заказы и реклама.'
-          : 'Открыт этап «Супермаркет»: доступны управляющие, оптовые закупки со скидкой 20% и расширенная аналитика.'
+          : 'Открыта торговая сеть: добавлена вторая точка, доступны управляющие, центральный склад и общая реклама.'
       },
 })
